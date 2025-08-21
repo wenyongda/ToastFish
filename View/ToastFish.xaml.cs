@@ -1,22 +1,26 @@
-﻿using Microsoft.Toolkit.Uwp.Notifications;
+﻿using CommunityToolkit.Mvvm.DependencyInjection;
+using Microsoft.Toolkit.Uwp.Notifications;
+using NPOI.Util;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Windows;
-using ToastFish.ViewModel;
-using ToastFish.Resources;
-using System.Windows.Forms;
-using ToastFish.Model.SqliteControl;
-using System.Threading;
-using ToastFish.Model.Mp3;
 using System.Diagnostics;
-using ToastFish.Model.PushControl;
-using ToastFish.Model.Log;
-using System.Speech.Synthesis;
-using ToastFish.Model.StartWithWindows;
 using System.IO;
-using System.Windows.Xps.Packaging;
+using System.Speech.Synthesis;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Forms;
 using System.Windows.Input;
+using System.Windows.Xps.Packaging;
+using ToastFish.Model.Log;
+using ToastFish.Model.Mp3;
+using ToastFish.Model.PushControl;
+using ToastFish.Model.SqliteControl;
+using ToastFish.Model.StartWithWindows;
+using ToastFish.Resources;
+using ToastFish.ViewModel;
+using MessageBox = System.Windows.MessageBox;
 
 namespace ToastFish
 {
@@ -26,10 +30,11 @@ namespace ToastFish
     public partial class MainWindow : Window
     {
         
-        ToastFishModel Vm = new ToastFishModel();
+        ToastFishModel Vm = Ioc.Default.GetRequiredService<ToastFishModel>();
         Select Se = new Select();
         PushWords pushWords = new PushWords();
-        Thread thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
+        private Thread thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
+        private CancellationTokenSource _cancellationTokenSource;
         Dictionary<string, string> TablelDictionary = new Dictionary<string, string>(){
         {"CET4_1", "四级核心词汇"},{"CET4_3", "四级完整词汇"},{"CET6_1", "六级核心词汇"},
         {"CET6_3", "六级完整词汇"},{"GMAT_3", "GMAT词汇"},{"GRE_2", "GRE词汇"},
@@ -344,47 +349,78 @@ namespace ToastFish
 
         private void Begin_Click(object sender, EventArgs e)
         {
-            if (!System.IO.Directory.Exists("Log"))  {
-                System.IO.Directory.CreateDirectory("Log");
+            if (!Directory.Exists("Log"))  {
+                Directory.CreateDirectory("Log");
             }
-           // System.IO.Directory.CreateDirectory("Log");
 
-            var state = thread.ThreadState;
+            //var state = thread.ThreadState;
 
-            WordType Words = new WordType();
-            Words.Number = Select.WORD_NUMBER;
+            _cancellationTokenSource?.Cancel();
+            _cancellationTokenSource?.Dispose();
 
-            if (state == System.Threading.ThreadState.WaitSleepJoin || state == System.Threading.ThreadState.Stopped)
+            _cancellationTokenSource = new CancellationTokenSource();
+            var token = _cancellationTokenSource.Token;
+
+            WordType Words = new WordType
             {
-                thread.Abort();
-                while (thread.ThreadState != System.Threading.ThreadState.Aborted)
+                Number = Select.WORD_NUMBER
+            };
+
+            Action action = Select.TABLE_NAME switch
+            {
+                "Goin" => () => PushGoinWords.OrderGoin(Words),
+                "StdJp_Mid" => () => PushJpWords.Recitation(Words),
+                _ => () => PushWords.RecitationSM2(Words)
+            };
+
+            Task.Run(() =>
+            {
+                try
                 {
-                    Thread.Sleep(100);
+                    action();
                 }
-                if(Select.TABLE_NAME == "Goin")
-                    thread = new Thread(new ParameterizedThreadStart(PushGoinWords.OrderGoin));
-                else if(Select.TABLE_NAME == "StdJp_Mid")
-                    thread = new Thread(new ParameterizedThreadStart(PushJpWords.Recitation));
-                //else if (Select.TABLE_NAME == "自定义英语")
-                //    thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
-                else
-                    thread = new Thread(new ParameterizedThreadStart(PushWords.RecitationSM2));
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    // 正常取消，无需处理
+                    Debug.WriteLine("背单词任务已被取消。");
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine("任务异常: " + ex.Message);
+                }
+            });
 
-                thread.Start(Words);
-            }
-            else
-            {
-                if (Select.TABLE_NAME == "Goin")
-                    thread = new Thread(new ParameterizedThreadStart(PushGoinWords.OrderGoin));
-                else if (Select.TABLE_NAME == "StdJp_Mid")
-                    thread = new Thread(new ParameterizedThreadStart(PushJpWords.Recitation));
-                //else if (Select.TABLE_NAME == "自定义英语")
-                //    thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
-                else
-                    thread = new Thread(new ParameterizedThreadStart(PushWords.RecitationSM2));
-                
-                thread.Start(Words);
-            }
+            //if (state == System.Threading.ThreadState.WaitSleepJoin || state == System.Threading.ThreadState.Stopped)
+            //{
+            //    thread.Abort();
+            //    while (thread.ThreadState != System.Threading.ThreadState.Aborted)
+            //    {
+            //        Thread.Sleep(100);
+            //    }
+            //    if(Select.TABLE_NAME == "Goin")
+            //        thread = new Thread(new ParameterizedThreadStart(PushGoinWords.OrderGoin));
+            //    else if(Select.TABLE_NAME == "StdJp_Mid")
+            //        thread = new Thread(new ParameterizedThreadStart(PushJpWords.Recitation));
+            //    //else if (Select.TABLE_NAME == "自定义英语")
+            //    //    thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
+            //    else
+            //        thread = new Thread(new ParameterizedThreadStart(PushWords.RecitationSM2));
+
+            //    thread.Start(Words);
+            //}
+            //else
+            //{
+            //    if (Select.TABLE_NAME == "Goin")
+            //        thread = new Thread(new ParameterizedThreadStart(PushGoinWords.OrderGoin));
+            //    else if (Select.TABLE_NAME == "StdJp_Mid")
+            //        thread = new Thread(new ParameterizedThreadStart(PushJpWords.Recitation));
+            //    //else if (Select.TABLE_NAME == "自定义英语")
+            //    //    thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
+            //    else
+            //        thread = new Thread(new ParameterizedThreadStart(PushWords.RecitationSM2));
+
+            //    thread.Start(Words);
+            //}
         }
 
         private void SetNumber_Click(object sender, EventArgs e)
@@ -696,15 +732,52 @@ namespace ToastFish
 
         private void HowToUse_Click(object sender, EventArgs e)
         {
-            System.Diagnostics.Process.Start(".\\Resources\\使用说明.html");
+            try
+            {
+                ProcessStartInfo startInfo = new ProcessStartInfo
+                {
+                    FileName = ".\\Resources\\使用说明.html",
+                    UseShellExecute = true  // 关键：使用系统外壳打开
+                };
+                Process.Start(startInfo);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("无法打开使用说明：" + ex.Message);
+            }
+
         }
         private void Site_Click(object sender, EventArgs e)
         {
-            System.Diagnostics.Process.Start("https://lab.magiconch.com/toast-fish/");
+            try
+            {
+                ProcessStartInfo startInfo = new ProcessStartInfo
+                {
+                    FileName = "https://lab.magiconch.com/toast-fish/",
+                    UseShellExecute = true  // 关键：使用系统外壳打开
+                };
+                Process.Start(startInfo);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("无法打开官方网站：" + ex.Message);
+            }
         }
         private void OpenPdf_Click(object sender, EventArgs e)
         {
-            System.Diagnostics.Process.Start(".\\Resources\\Star.pdf");
+            try
+            {
+                ProcessStartInfo startInfo = new ProcessStartInfo
+                {
+                    FileName = ".\\Resources\\Star.pdf",
+                    UseShellExecute = true  // 关键：使用系统外壳打开
+                };
+                Process.Start(startInfo);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("无法打开官方网站：" + ex.Message);
+            }
         }
         private void ExitApp_Click(object sender, EventArgs e)
         {

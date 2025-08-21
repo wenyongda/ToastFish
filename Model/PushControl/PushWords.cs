@@ -11,6 +11,7 @@ using System.Speech.Synthesis;
 using ToastFish.Model.Log;
 using System.Diagnostics;
 using System.Reactive.Subjects;
+using System.Text.Json;
 using ToastFish.Model.SM2plus;
 using System.Windows.Forms;
 
@@ -1251,14 +1252,8 @@ namespace ToastFish.Model.PushControl
         /// <param name="RealObject"></param>
         public List<Word> Clone<Word>(List<Word> RealObject)
         {
-            using (Stream objStream = new MemoryStream())
-            {
-                //利用 System.Runtime.Serialization序列化与反序列化完成引用对象的复制
-                IFormatter formatter = new BinaryFormatter();
-                formatter.Serialize(objStream, RealObject);
-                objStream.Seek(0, SeekOrigin.Begin);
-                return (List<Word>)formatter.Deserialize(objStream);
-            }
+            var json = JsonSerializer.Serialize(RealObject);
+            return JsonSerializer.Deserialize<List<Word>>(json);
         }
     }
 }

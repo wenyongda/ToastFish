@@ -1,15 +1,15 @@
-using GalaSoft.MvvmLight;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System.Windows.Forms;
 using System.Windows.Input;
-using GalaSoft.MvvmLight.CommandWpf;
-using ToastFish.Model.PushControl;
 using ToastFish.Model.Download;
 using ToastFish.Model.Mp3;
+using ToastFish.Model.PushControl;
 using ToastFish.ViewModel;
-using System.Windows.Forms;
 
 namespace ToastFish.ViewModel
 {
-    public class ToastFishModel : ViewModelBase
+    public class ToastFishModel : ObservableRecipient
     {
         public ToastFishModel()      
         {
